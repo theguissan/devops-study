@@ -1,0 +1,18 @@
+---
+
+- name: Preparação comum dos nodes kubernetes
+  hosts: all
+  become: true
+  vars:
+    kubernetes_version: "1.30"
+
+  tasks:
+    - name: Atualiza cache do APT
+      ansible.builtin.apt:
+        update_cache: true
+
+    - name: Instala o cmatrix
+      ansible.builtin.apt:
+        name:
+          - cmatrix
+        state: present
