@@ -7,8 +7,8 @@ variable "nodes" {
   }))
   default = {
     "control-plane" = {cpus = 2, memory = "2G", disk = "10G"}
-    "node1" = {cpus = 1, memory = "1G", disk = "5G"}
-    "node2" = {cpus = 1, memory = "1G", disk = "5G"}
+    "node1" = {cpus = 2, memory = "2G", disk = "5G"}
+    "node2" = {cpus = 2, memory = "2G", disk = "5G"}
   }
 }
 
