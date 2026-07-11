@@ -109,3 +109,81 @@
       ansible.builtin.systemd:
         name: containerd
         state: restarted
+
+
+- name: Inicializa o cluster  no control-plane
+  hosts: control_plane
+  become: true
+  tasks:
+    - name: Verifica se o cluster já foi iniciado
+      ansible.builtin.stat:
+        path: /etc/kubernetes/admin.conf
+      register: kubeadm_init_done
+
+    - name: Executa o kubeadm init
+      ansible.builtin.command: |
+        kubeadm init
+        --pod-network-cidr=192.168.0.0/16
+        --apiserver-advertise-address={{ ansible_facts['default_ipv4']['address'] }}
+      when: not kubeadm_init_done.stat.exists
+      changed_when: true
+
+    - name: Cria diretório .kube para o usuário ubuntu
+      ansible.builtin.file:
+        path: /home/ubuntu/.kube
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: "0755"
+
+    - name: Copia admin.conf para o kubeconfig do usuário
+      ansible.builtin.copy:
+        src: /etc/kubernetes/admin.conf
+        dest: /home/ubuntu/.kube/config
+        remote_src: true
+        owner: ubuntu
+        group: ubuntu
+        mode: "0600"
+
+    - name: Instala o CNI Calico
+      become: false
+      environment:
+        KUBECONFIG: /home/ubuntu/.kube/config
+      ansible.builtin.command: |
+        kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.28.0/manifests/calico.yaml
+      when: not kubeadm_init_done.stat.exists
+      changed_when: true
+
+    - name: Gera o comando de join
+      ansible.builtin.command: kubeadm token create --print-join-command
+      register: join_command_raw
+      changed_when: false
+
+    - name: Salva o comando de join em arquivo local (na máquina de controle)
+      ansible.builtin.copy:
+        content: "{{ join_command_raw.stdout }}\n"
+        dest: "{{ playbook_dir }}/join-command.sh"
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+
+- name: Adiciona os workers ao cluster
+  hosts: workers
+  become: true
+  tasks:
+    - name: Verifica se este node já faz parte do cluster
+      ansible.builtin.stat:
+        path: /etc/kubernetes/kubelet.conf
+      register: kubelet_conf
+
+    - name: Copia o comando de join para o worker
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/join-command.sh"
+        dest: /tmp/join-command.sh
+        mode: "0755"
+      when: not kubelet_conf.stat.exists
+
+    - name: Executa o join no cluster
+      ansible.builtin.command: sh /tmp/join-command.sh
+      when: not kubelet_conf.stat.exists
+      changed_when: true
