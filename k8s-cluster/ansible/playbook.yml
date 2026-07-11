@@ -20,11 +20,12 @@
           - curl
           - gpg
         state: present
-    
+
     - name: Cria pasta do containerd
       ansible.builtin.file:
         path: /etc/containerd
         state: directory
+        mode: "0755"
 
     - name: Gera configuração padrão do containerd
       ansible.builtin.shell:
@@ -39,7 +40,40 @@
         replace: 'SystemdCgroup = true'
       notify: Reinicia containerd
 
-      
+    - name: Cria diretório para chaves apt
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Adiciona chave GPG do repositório Kubernetes
+      ansible.builtin.shell: |
+        set -o pipefail
+        curl -fsSL https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_version }}/deb/Release.key | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+      args:
+        creates: /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+        executable: /bin/bash
+
+    - name: Adiciona o repositório apropriado do Kubernetes
+      ansible.builtin.shell: |
+        set -o pipefail
+        echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_version }}/deb/ /' |
+        tee /etc/apt/sources.list.d/kubernetes.list
+      args:
+        creates: /etc/apt/sources.list.d/kubernetes.list
+        executable: /bin/bash
+
+    - name: Atualiza cache do apt (após add repo)
+      ansible.builtin.apt:
+        update_cache: true
+
+    - name: Instala o kubeadm, kubelet e o kubectl
+      ansible.builtin.apt:
+        name:
+          - kubeadm
+          - kubectl
+          - kubelet
+        state: present
 
   handlers:
     - name: Reinicia containerd
