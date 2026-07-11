@@ -27,4 +27,4 @@ override.tf.json
 
 # Include tfplan files if you output them locally
 *.tfplan
-
+inventory.ini
