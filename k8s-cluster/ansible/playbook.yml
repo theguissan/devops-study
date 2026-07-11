@@ -21,6 +21,35 @@
           - gpg
         state: present
 
+    - name: Carrega módulos de kernel necessários
+      community.general.modprobe:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - overlay
+        - br_netfilter
+
+    - name: Garante que os módulos carreguem no boot
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/k8s.conf
+        content: |
+          overlay
+          br_netfilter
+        mode: "0644"
+
+    - name: Configura parâmetros sysctl para rede do Kubernetes
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/k8s.conf
+        content: |
+          net.bridge.bridge-nf-call-iptables  = 1
+          net.bridge.bridge-nf-call-ip6tables = 1
+          net.ipv4.ip_forward                 = 1
+        mode: "0644"
+
+    - name: Aplica sysctl
+      ansible.builtin.command: sysctl --system
+      changed_when: false
+
     - name: Cria pasta do containerd
       ansible.builtin.file:
         path: /etc/containerd
